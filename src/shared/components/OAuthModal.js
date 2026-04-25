@@ -133,7 +133,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       setError(null);
 
       // Device code flow providers
-      const deviceCodeProviders = ["github", "qwen", "kiro", "kimi-coding", "kilocode", "codebuddy"];
+      const deviceCodeProviders = ["github", "qwen", "kiro", "kimi-coding", "kilocode", "codebuddy", "amazonq"];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);
         setStep("waiting");
@@ -149,7 +149,12 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         if (verifyUrl) window.open(verifyUrl, "_blank");
 
         // Pass extraData for Kiro (contains _clientId, _clientSecret)
-        const extraData = provider === "kiro" ? { _clientId: data._clientId, _clientSecret: data._clientSecret } : null;
+        let extraData = null;
+        if (provider === "kiro") {
+          extraData = { _clientId: data._clientId, _clientSecret: data._clientSecret };
+        } else if (provider === "amazonq") {
+          extraData = { _amazonq_client_id: data._amazonq_client_id, _amazonq_client_secret: data._amazonq_client_secret };
+        }
         startPolling(data.device_code, data.codeVerifier, data.interval || 5, extraData);
         return;
       }

@@ -76,6 +76,7 @@ const OAUTH_TEST_CONFIG = {
     authPrefix: "Bearer ",
   },
   codebuddy: { tokenExists: true },
+  amazonq: { checkExpiry: true, refreshable: true },
 };
 
 async function probeClineAccessToken(accessToken) {
@@ -203,6 +204,35 @@ async function refreshOAuthToken(connection) {
         accessToken: data?.accessToken,
         expiresIn,
         refreshToken: data?.refreshToken || refreshToken,
+      };
+    }
+
+    if (provider === "amazonq") {
+      const psd = connection.providerSpecificData || {};
+      const clientId = psd.clientId;
+      const clientSecret = psd.clientSecret;
+      if (!clientId || !clientSecret) return null;
+
+      const response = await fetch("https://oidc.us-east-1.amazonaws.com/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "user-agent": "aws-sdk-rust/1.3.9 os/windows lang/rust/1.87.0",
+          "x-amz-user-agent": "aws-sdk-rust/1.3.9 ua/2.1 api/ssooidc/1.88.0 os/windows lang/rust/1.87.0 m/E app/AmazonQ-For-CLI",
+        },
+        body: JSON.stringify({
+          clientId,
+          clientSecret,
+          refreshToken,
+          grantType: "refresh_token"
+        }),
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      return {
+        accessToken: data.accessToken,
+        expiresIn: data.expiresIn || 3600,
+        refreshToken: data.refreshToken || refreshToken
       };
     }
 

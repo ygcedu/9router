@@ -9,6 +9,7 @@ import { CursorExecutor } from "./cursor.js";
 import { VertexExecutor } from "./vertex.js";
 import { QwenExecutor } from "./qwen.js";
 import { OpenCodeExecutor } from "./opencode.js";
+import { AmazonQExecutor } from "./amazonq.js";
 import { DefaultExecutor } from "./default.js";
 
 const executors = {
@@ -25,6 +26,7 @@ const executors = {
   "vertex-partner": new VertexExecutor("vertex-partner"),
   qwen: new QwenExecutor(),
   opencode: new OpenCodeExecutor(),
+  amazonq: new AmazonQExecutor(),
 };
 
 const defaultCache = new Map();
@@ -52,3 +54,4 @@ export { VertexExecutor } from "./vertex.js";
 export { DefaultExecutor } from "./default.js";
 export { QwenExecutor } from "./qwen.js";
 export { OpenCodeExecutor } from "./opencode.js";
+export { AmazonQExecutor } from "./amazonq.js";

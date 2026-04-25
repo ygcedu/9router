@@ -23,6 +23,7 @@ import {
   CLINE_CONFIG,
   GITLAB_CONFIG,
   CODEBUDDY_CONFIG,
+  AMAZONQ_CONFIG,
 } from "./constants/oauth";
 
 // Provider configurations
@@ -1086,6 +1087,67 @@ const PROVIDERS = {
       refreshToken: tokens.refresh_token,
       expiresIn: 86400,
       providerSpecificData: {},
+    }),
+  },
+
+  amazonq: {
+    config: AMAZONQ_CONFIG,
+    flowType: "device_code",
+    requestDeviceCode: async () => {
+      const { startOAuthFlow } = await import("./services/amazonq.js");
+      const result = await startOAuthFlow();
+      return {
+        device_code: result.deviceCode,
+        user_code: result.userCode,
+        verification_uri: result.verificationUri,
+        verification_uri_complete: result.verificationUriComplete,
+        interval: result.interval,
+        expires_in: result.expiresIn,
+        _amazonq_client_id: result.clientId,
+        _amazonq_client_secret: result.clientSecret,
+      };
+    },
+    pollToken: async (config, deviceCode, codeVerifier, extraData) => {
+      const { completeOAuthFlow } = await import("./services/amazonq.js");
+
+      if (!extraData?._amazonq_client_id || !extraData?._amazonq_client_secret) {
+        return { ok: false, data: { error: "missing_client_credentials" } };
+      }
+
+      try {
+        const tokens = await completeOAuthFlow(
+          extraData._amazonq_client_id,
+          extraData._amazonq_client_secret,
+          deviceCode,
+          extraData.interval || 5,
+          300 // 5 minutes timeout
+        );
+
+        return {
+          ok: true,
+          data: {
+            access_token: tokens.accessToken,
+            refresh_token: tokens.refreshToken,
+            expires_in: tokens.expiresIn,
+            _amazonq_client_id: extraData._amazonq_client_id,
+            _amazonq_client_secret: extraData._amazonq_client_secret,
+          },
+        };
+      } catch (error) {
+        if (error.message.includes("authorization_pending") || error.message.includes("slow_down")) {
+          return { ok: true, data: { error: "authorization_pending" } };
+        }
+        return { ok: false, data: { error: error.message } };
+      }
+    },
+    mapTokens: (tokens) => ({
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      expiresIn: tokens.expires_in || 3600,
+      providerSpecificData: {
+        clientId: tokens._amazonq_client_id,
+        clientSecret: tokens._amazonq_client_secret,
+      },
     }),
   },
 };

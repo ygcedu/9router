@@ -13,6 +13,7 @@ const ALIAS_TO_PROVIDER_ID = {
   kmc: "kimi-coding",
   cl: "cline",
   oc: "opencode",
+  aq: "amazonq",
   // TTS providers
   el: "elevenlabs",
   // API Key providers

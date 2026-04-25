@@ -25,6 +25,11 @@ export const CLAUDE_CONFIG = {
   codeChallengeMethod: "S256",
 };
 
+// Amazon Q OAuth Configuration (Device Code Flow)
+export const AMAZONQ_CONFIG = {
+  flowType: "device_code",
+};
+
 // Codex (OpenAI) OAuth Configuration (Authorization Code Flow with PKCE)
 export const CODEX_CONFIG = {
   clientId: "app_EMoamEEZ73f0CkXaXp7hrann",
