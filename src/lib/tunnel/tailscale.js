@@ -11,10 +11,30 @@ const IS_LINUX = os.platform() === "linux";
 const IS_WINDOWS = os.platform() === "win32";
 const TAILSCALE_BIN = path.join(BIN_DIR, IS_WINDOWS ? "tailscale.exe" : "tailscale");
 
+// Check if system tailscale is available and logged in first
+function isSystemTailscaleRunning() {
+  if (IS_WINDOWS) return false;
+  try {
+    const bin = getTailscaleBin();
+    if (!bin) return false;
+    const out = execSync(`"${bin}" status --json 2>/dev/null`, { encoding: "utf8", timeout: 2000 });
+    const json = JSON.parse(out);
+    return json.BackendState === "Running" && json.TUN === true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // Custom socket for userspace-networking mode (no root required)
 const TAILSCALE_DIR = path.join(os.homedir(), ".9router", "tailscale");
 export const TAILSCALE_SOCKET = path.join(TAILSCALE_DIR, "tailscaled.sock");
-const SOCKET_FLAG = IS_WINDOWS ? [] : ["--socket", TAILSCALE_SOCKET];
+
+// If system tailscale is running, we don't need a custom socket
+function getSocketFlag() {
+  if (IS_WINDOWS) return [];
+  if (isSystemTailscaleRunning()) return [];
+  return ["--socket", TAILSCALE_SOCKET];
+}
 
 // Prefer system tailscale, fallback to local bin
 function getTailscaleBin() {
@@ -32,14 +52,14 @@ export function isTailscaleInstalled() {
 
 /** Build tailscale CLI args with custom socket (no root needed) */
 function tsArgs(...args) {
-  return [...SOCKET_FLAG, ...args];
+  return [...getSocketFlag(), ...args];
 }
 
 export function isTailscaleLoggedIn() {
   const bin = getTailscaleBin();
   if (!bin) return false;
   try {
-    const out = execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} status --json`, {
+    const out = execSync(`"${bin}" ${getSocketFlag().join(" ")} status --json`, {
       encoding: "utf8",
       env: { ...process.env, PATH: EXTENDED_PATH },
       timeout: 5000
@@ -56,7 +76,7 @@ export function isTailscaleRunning() {
   const bin = getTailscaleBin();
   if (!bin) return false;
   try {
-    const out = execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel status --json 2>/dev/null`, { encoding: "utf8" });
+    const out = execSync(`"${bin}" ${getSocketFlag().join(" ")} funnel status --json 2>/dev/null`, { encoding: "utf8" });
     const json = JSON.parse(out);
     return Object.keys(json.AllowFunnel || {}).length > 0;
   } catch (e) {
@@ -69,7 +89,7 @@ export function getTailscaleFunnelUrl(port) {
   const bin = getTailscaleBin();
   if (!bin) return null;
   try {
-    const out = execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} status --json`, { encoding: "utf8" });
+    const out = execSync(`"${bin}" ${getSocketFlag().join(" ")} status --json`, { encoding: "utf8" });
     const json = JSON.parse(out);
     const dnsName = json.Self?.DNSName?.replace(/\.$/, "");
     if (dnsName) return `https://${dnsName}`;
@@ -233,10 +253,15 @@ async function installTailscaleWindows(log) {
 export async function startDaemonWithPassword(sudoPassword) {
   if (IS_WINDOWS) return;
 
-  // Check if daemon already responds
+  // If system tailscale is running with TUN, use it directly
+  if (isSystemTailscaleRunning()) {
+    return; // System daemon is already running with TUN support
+  }
+
+  // Check if custom daemon already responds
   try {
     const bin = getTailscaleBin() || "tailscale";
-    execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} status --json`, {
+    execSync(`"${bin}" ${getSocketFlag().join(" ")} status --json`, {
       stdio: "ignore",
       env: { ...process.env, PATH: EXTENDED_PATH },
       timeout: 3000
@@ -347,7 +372,7 @@ export async function startFunnel(port) {
   if (!bin) throw new Error("Tailscale not installed");
 
   // Reset any existing funnel
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore" }); } catch (e) { /* ignore */ }
+  try { execSync(`"${bin}" ${getSocketFlag().join(" ")} funnel --bg reset`, { stdio: "ignore" }); } catch (e) { /* ignore */ }
 
   return new Promise((resolve, reject) => {
     const child = spawn(bin, tsArgs("funnel", "--bg", `${port}`), {
@@ -421,11 +446,14 @@ export async function startFunnel(port) {
 export function stopFunnel() {
   const bin = getTailscaleBin();
   if (!bin) return;
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore" }); } catch (e) { /* ignore */ }
+  try { execSync(`"${bin}" ${getSocketFlag().join(" ")} funnel --bg reset`, { stdio: "ignore" }); } catch (e) { /* ignore */ }
 }
 
 /** Kill tailscaled daemon (runs as root, needs sudo) */
 export async function stopDaemon(sudoPassword) {
+  // Never kill system tailscale
+  if (isSystemTailscaleRunning()) return;
+
   // Try non-sudo first
   try { execSync("pkill -x tailscaled", { stdio: "ignore", timeout: 3000 }); } catch { /* ignore */ }
 

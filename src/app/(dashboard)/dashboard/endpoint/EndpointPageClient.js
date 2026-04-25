@@ -34,6 +34,19 @@ export default function APIPageClient({ machineId }) {
   const [showEnableTunnelModal, setShowEnableTunnelModal] = useState(false);
   const [showDisableTunnelModal, setShowDisableTunnelModal] = useState(false);
 
+  // Ngrok state
+  const [ngrokEnabled, setNgrokEnabled] = useState(false);
+  const [ngrokUrl, setNgrokUrl] = useState("");
+  const [ngrokLoading, setNgrokLoading] = useState(false);
+  const [ngrokProgress, setNgrokProgress] = useState("");
+  const [ngrokStatus, setNgrokStatus] = useState(null);
+  const [ngrokAuthToken, setNgrokAuthToken] = useState("");
+  const [ngrokDomain, setNgrokDomain] = useState("");
+  const [hasNgrokAuthToken, setHasNgrokAuthToken] = useState(false);
+  const [ngrokInstalled, setNgrokInstalled] = useState(false);
+  const [showEnableNgrokModal, setShowEnableNgrokModal] = useState(false);
+  const [showDisableNgrokModal, setShowDisableNgrokModal] = useState(false);
+
   // Tailscale state
   const [tsEnabled, setTsEnabled] = useState(false);
   const [tsUrl, setTsUrl] = useState("");
@@ -67,14 +80,25 @@ export default function APIPageClient({ machineId }) {
   const loadSettings = async () => {
     setTunnelChecking(true);
     try {
-      const [settingsRes, statusRes] = await Promise.all([
+      const [settingsRes, statusRes, ngrokStatusRes] = await Promise.all([
         fetch("/api/settings"),
-        fetch("/api/tunnel/status")
+        fetch("/api/tunnel/status"),
+        fetch("/api/tunnel/ngrok-status")
       ]);
       if (settingsRes.ok) {
         const data = await settingsRes.json();
         setRequireApiKey(data.requireApiKey || false);
       }
+
+      // Ngrok status
+      if (ngrokStatusRes.ok) {
+        const data = await ngrokStatusRes.json();
+        setNgrokEnabled(data.enabled || false);
+        setNgrokUrl(data.tunnelUrl || "");
+        setHasNgrokAuthToken(data.hasAuthToken || false);
+        setNgrokInstalled(data.installed || false);
+      }
+
       if (statusRes.ok) {
         const data = await statusRes.json();
         const tEnabled = data.tunnel?.enabled || false;
@@ -471,6 +495,63 @@ export default function APIPageClient({ machineId }) {
     }
   };
 
+  // ─── Ngrok handlers ───────────────────────────────────────────────────────────
+  const handleEnableNgrok = async () => {
+    setShowEnableNgrokModal(false);
+    setNgrokLoading(true);
+    setNgrokStatus(null);
+    setNgrokProgress("Starting ngrok tunnel...");
+    try {
+      const body = {};
+      if (ngrokAuthToken) body.authToken = ngrokAuthToken;
+      if (ngrokDomain) body.domain = ngrokDomain;
+
+      const res = await fetch("/api/tunnel/ngrok-enable", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setNgrokStatus({ type: "error", message: data.error || "Failed to enable ngrok" });
+        return;
+      }
+
+      setNgrokUrl(data.tunnelUrl || "");
+      setNgrokEnabled(true);
+      setNgrokAuthToken("");
+      setNgrokDomain("");
+      setNgrokStatus({ type: "success", message: "Ngrok tunnel created successfully" });
+    } catch (error) {
+      setNgrokStatus({ type: "error", message: error.message });
+    } finally {
+      setNgrokLoading(false);
+      setNgrokProgress("");
+    }
+  };
+
+  const handleDisableNgrok = async () => {
+    setNgrokLoading(true);
+    setNgrokStatus(null);
+    try {
+      const res = await fetch("/api/tunnel/ngrok-disable", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        setNgrokEnabled(false);
+        setNgrokUrl("");
+        setShowDisableNgrokModal(false);
+        setNgrokStatus({ type: "success", message: "Ngrok disabled" });
+      } else {
+        setNgrokStatus({ type: "error", message: data.error || "Failed to disable ngrok" });
+      }
+    } catch (error) {
+      setNgrokStatus({ type: "error", message: error.message });
+    } finally {
+      setNgrokLoading(false);
+    }
+  };
+
   const handleOpenTsModal = async () => {
     setTsStatus(null);
     setTsInstallLog([]);
@@ -687,8 +768,129 @@ export default function APIPageClient({ machineId }) {
               </Button>
             )}
           </div>
+          {/* Ngrok Tunnel */}
+          <div className="flex items-center gap-2">
+            <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 min-w-[68px] text-center ${
+              ngrokEnabled ? "bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400" : "bg-sidebar text-text-muted"
+            }`}>Ngrok</span>
+            {ngrokEnabled && !ngrokLoading ? (
+              <>
+                <Input value={`${ngrokUrl}/v1`} readOnly className="flex-1 font-mono text-sm" />
+                <button
+                  onClick={() => copy(`${ngrokUrl}/v1`, "ngrok_url")}
+                  className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-colors shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[18px]">{copied === "ngrok_url" ? "check" : "content_copy"}</span>
+                </button>
+                <button
+                  onClick={() => setShowDisableNgrokModal(true)}
+                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  title="Disable Ngrok"
+                >
+                  <span className="material-symbols-outlined text-[18px]">power_settings_new</span>
+                </button>
+              </>
+            ) : ngrokLoading ? (
+              <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-border bg-input text-sm text-text-muted">
+                <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
+                {ngrokProgress || "Creating tunnel..."}
+              </div>
+            ) : ngrokStatus?.type === "error" ? (
+              <>
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-red-300 dark:border-red-800 bg-red-500/5 text-sm text-red-600 dark:text-red-400">
+                  <span className="material-symbols-outlined text-sm">error</span>
+                  <div className="flex-1 truncate" title={ngrokStatus.message}>{ngrokStatus.message}</div>
+                </div>
+                <Button size="sm" icon="webhook" onClick={() => setShowEnableNgrokModal(true)}>Enable</Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                icon="webhook"
+                onClick={() => {
+                  if (!requireApiKey) {
+                    setNgrokStatus({ type: "error", message: "Security required: Enable \"Require API key\" before activating the tunnel." });
+                    return;
+                  }
+                  setShowEnableNgrokModal(true);
+                }}
+                className="bg-linear-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white!"
+              >
+                Enable
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
+
+      {/* Enable Ngrok Modal */}
+      <Modal
+        isOpen={showEnableNgrokModal}
+        title="Enable Ngrok Tunnel"
+        onClose={() => setShowEnableNgrokModal(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-muted">
+            Ngrok creates a secure public URL for your local server.
+            You'll need a free account from <a href="https://ngrok.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">ngrok.com</a>.
+          </p>
+
+          <div className="bg-orange-500/10 border border-orange-500/20 rounded p-3 text-sm text-orange-600 dark:text-orange-400">
+            <strong>Note:</strong> Free ngrok accounts change URLs every time you restart the tunnel. Paid accounts support fixed domains.
+          </div>
+
+          <Input
+            label="Auth Token"
+            type="password"
+            value={ngrokAuthToken}
+            onChange={(e) => setNgrokAuthToken(e.target.value)}
+            placeholder={hasNgrokAuthToken ? "•••••••••••••••• (Already configured)" : "Your ngrok authtoken"}
+            desc="Find this in your ngrok dashboard. We'll save it for future use."
+          />
+
+          <Input
+            label="Custom Domain (Optional)"
+            value={ngrokDomain}
+            onChange={(e) => setNgrokDomain(e.target.value)}
+            placeholder="e.g. myapp.ngrok.app"
+            desc="Only available on paid ngrok plans."
+          />
+
+          <div className="flex gap-2 pt-2">
+            <Button onClick={handleEnableNgrok} fullWidth disabled={!hasNgrokAuthToken && !ngrokAuthToken}>
+              Start Tunnel
+            </Button>
+            <Button variant="ghost" onClick={() => setShowEnableNgrokModal(false)} fullWidth>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Disable Ngrok Modal */}
+      <Modal
+        isOpen={showDisableNgrokModal}
+        title="Disable Ngrok Tunnel"
+        onClose={() => setShowDisableNgrokModal(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-muted">
+            Are you sure you want to disable the ngrok tunnel? The public URL will stop working immediately.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              onClick={handleDisableNgrok}
+              className="bg-red-500 hover:bg-red-600 text-white border-transparent"
+              fullWidth
+            >
+              Disable
+            </Button>
+            <Button variant="ghost" onClick={() => setShowDisableNgrokModal(false)} fullWidth>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* API Keys */}
       <Card>

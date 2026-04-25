@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { loadState, saveState, generateShortId } from "./state.js";
 import { spawnQuickTunnel, killCloudflared, isCloudflaredRunning, setUnexpectedExitHandler } from "./cloudflared.js";
 import { startFunnel, stopFunnel, stopDaemon, isTailscaleRunning, isTailscaleLoggedIn, startLogin, startDaemonWithPassword } from "./tailscale.js";
+import { startNgrok, killNgrok, isNgrokRunning, isNgrokInstalled, configureNgrok, getNgrokAuthToken, setNgrokExitHandler } from "./ngrok.js";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { getCachedPassword, loadEncryptedPassword, initDbHooks } from "@/mitm/manager";
 
@@ -206,5 +207,121 @@ export async function getTailscaleStatus() {
     enabled: settings.tailscaleEnabled === true && running,
     tunnelUrl: settings.tailscaleUrl || "",
     running
+  };
+}
+
+// ─── Ngrok Tunnel ─────────────────────────────────────────────────────────────
+
+export async function enableNgrok(localPort = 20128, authToken = null, domain = null) {
+  // Configure auth token if provided
+  if (authToken) {
+    try {
+      configureNgrok(authToken);
+      await updateSettings({ ngrokAuthToken: authToken });
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  // Check if auth token is configured
+  const token = getNgrokAuthToken();
+  if (!token) {
+    return { success: false, error: "ngrok auth token not configured" };
+  }
+
+  // Save domain if provided (or clear it if empty)
+  if (domain !== undefined) {
+    await updateSettings({ ngrokDomain: domain || null });
+  }
+
+  // Check if already running
+  if (isNgrokRunning()) {
+    const settings = await getSettings();
+    if (settings.ngrokUrl) {
+      return { success: true, tunnelUrl: settings.ngrokUrl, alreadyRunning: true };
+    }
+  }
+
+  // Kill any existing ngrok process
+  killNgrok();
+
+  try {
+    const settings = await getSettings();
+    // Only use domain if explicitly provided in this call, or if saved and not empty
+    const useDomain = domain || (settings.ngrokDomain && settings.ngrokDomain.trim()) || null;
+    console.log("[Ngrok] Using domain:", useDomain);
+    const { tunnelUrl } = await startNgrok(localPort, useDomain);
+    await updateSettings({ ngrokEnabled: true, ngrokUrl: tunnelUrl });
+
+    // Set up exit handler for reconnection
+    setNgrokExitHandler(() => {
+      console.log("[Ngrok] Unexpected exit, attempting reconnect...");
+      scheduleNgrokReconnect(0);
+    });
+
+    return { success: true, tunnelUrl };
+  } catch (error) {
+    await updateSettings({ ngrokEnabled: false, ngrokUrl: "" });
+    return { success: false, error: error.message };
+  }
+}
+
+let ngrokReconnectAttempt = 0;
+let ngrokReconnecting = false;
+
+async function scheduleNgrokReconnect(attempt) {
+  if (ngrokReconnecting) return;
+  ngrokReconnecting = true;
+
+  const delay = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
+  console.log(`[Ngrok] Reconnecting in ${delay / 1000}s (attempt ${attempt + 1})...`);
+
+  await new Promise((r) => setTimeout(r, delay));
+
+  try {
+    const settings = await getSettings();
+    if (!settings.ngrokEnabled) {
+      ngrokReconnecting = false;
+      return;
+    }
+
+    const useDomain = settings.ngrokDomain || null;
+    const { tunnelUrl } = await startNgrok(20128, useDomain);
+    await updateSettings({ ngrokUrl: tunnelUrl });
+    console.log("[Ngrok] Reconnected successfully");
+    ngrokReconnecting = false;
+    ngrokReconnectAttempt = 0;
+  } catch (err) {
+    console.log(`[Ngrok] Reconnect attempt ${attempt + 1} failed:`, err.message);
+    ngrokReconnecting = false;
+    const next = attempt + 1;
+    if (next < MAX_RECONNECT_ATTEMPTS) {
+      scheduleNgrokReconnect(next);
+    } else {
+      console.log("[Ngrok] All reconnect attempts exhausted, disabling ngrok");
+      await updateSettings({ ngrokEnabled: false, ngrokUrl: "" });
+    }
+  }
+}
+
+export async function disableNgrok() {
+  killNgrok();
+  setNgrokExitHandler(null);
+  await updateSettings({ ngrokEnabled: false, ngrokUrl: "" });
+  return { success: true };
+}
+
+export async function getNgrokStatus() {
+  const settings = await getSettings();
+  const running = isNgrokRunning();
+  const installed = isNgrokInstalled();
+  const hasAuthToken = !!getNgrokAuthToken();
+
+  return {
+    enabled: settings.ngrokEnabled === true && running,
+    tunnelUrl: settings.ngrokUrl || "",
+    running,
+    installed,
+    hasAuthToken
   };
 }
