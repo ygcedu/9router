@@ -12,7 +12,8 @@ export const FORMATS = {
   KIRO: "kiro",
   CURSOR: "cursor",
   OLLAMA: "ollama",
-  AMAZONQ: "amazonq"
+  AMAZONQ: "amazonq",
+  SWEEP: "sweep"
 };
 
 /**

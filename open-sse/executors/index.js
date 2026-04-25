@@ -10,6 +10,8 @@ import { VertexExecutor } from "./vertex.js";
 import { QwenExecutor } from "./qwen.js";
 import { OpenCodeExecutor } from "./opencode.js";
 import { AmazonQExecutor } from "./amazonq.js";
+import { SweepExecutor } from "./sweep.js";
+import { AssistantUIExecutor } from "./assistantui.js";
 import { DefaultExecutor } from "./default.js";
 
 const executors = {
@@ -27,6 +29,10 @@ const executors = {
   qwen: new QwenExecutor(),
   opencode: new OpenCodeExecutor(),
   amazonq: new AmazonQExecutor(),
+  sw: new SweepExecutor(), // Also register as 'sw' alias
+  sweep: new SweepExecutor(),
+  assistantui: new AssistantUIExecutor(),
+  aui: new AssistantUIExecutor(), // Alias
 };
 
 const defaultCache = new Map();
@@ -55,3 +61,5 @@ export { DefaultExecutor } from "./default.js";
 export { QwenExecutor } from "./qwen.js";
 export { OpenCodeExecutor } from "./opencode.js";
 export { AmazonQExecutor } from "./amazonq.js";
+export { SweepExecutor } from "./sweep.js";
+export { AssistantUIExecutor } from "./assistantui.js";

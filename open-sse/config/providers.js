@@ -349,4 +349,14 @@ export const PROVIDERS = {
     format: "openai",
     headers: { "x-opencode-client": "desktop" }
   },
+  // Sweep AI - Custom JSON Patch protocol
+  sweep: {
+    baseUrl: "https://backend.app.sweep.dev/backend",
+    format: "sweep"
+  },
+  // AssistantUI - No auth required, fixed display
+  assistantui: {
+    baseUrl: "https://www.assistant-ui.com/api/doc/chat",
+    format: "assistantui"
+  },
 };

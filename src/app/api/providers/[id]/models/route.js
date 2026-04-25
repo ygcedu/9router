@@ -167,7 +167,34 @@ const PROVIDER_MODELS_CONFIG = {
   nanobanana: createOpenAIModelsConfig("https://api.nanobananaapi.ai/v1/models"),
   chutes: createOpenAIModelsConfig("https://llm.chutes.ai/v1/models"),
   nvidia: createOpenAIModelsConfig("https://integrate.api.nvidia.com/v1/models"),
-  assemblyai: createOpenAIModelsConfig("https://api.assemblyai.com/v1/models")
+  assemblyai: createOpenAIModelsConfig("https://api.assemblyai.com/v1/models"),
+  sweep: {
+    url: "https://backend.app.sweep.dev/backend/sweep-jetbrains-allowed-models-v2",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": "Node.js/sweep-cli 1.0.0",
+      "Accept": "*/*"
+    },
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    body: {
+      debug_info: "9router/1.0.0",
+      device_id: "00000000-0000-0000-0000-000000000000"
+    },
+    parseResponse: (data) => {
+      if (!data) return [];
+      // Sweep returns: { "models": { "Display Name": "model-id", ... }, "favorite_models": {...}, "default_model": {...} }
+      const modelsObj = data.models;
+      if (modelsObj && typeof modelsObj === "object") {
+        return Object.entries(modelsObj).map(([name, id]) => ({
+          id,
+          name
+        })).sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return [];
+    }
+  }
 };
 
 /**

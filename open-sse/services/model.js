@@ -14,6 +14,7 @@ const ALIAS_TO_PROVIDER_ID = {
   cl: "cline",
   oc: "opencode",
   aq: "amazonq",
+  sw: "sweep",
   // TTS providers
   el: "elevenlabs",
   // API Key providers

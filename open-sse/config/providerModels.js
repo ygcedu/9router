@@ -142,11 +142,19 @@ export const PROVIDER_MODELS = {
     // { id: "trinity-large-preview-free", name: "Trinity Large Preview" },
   ],
 
+  aui: [  // AssistantUI
+    { id: "openai/gpt-5.4-nano", name: "GPT-5.4 Nano" },
+    { id: "openai/gpt-5.4-mini", name: "GPT-5.4 Mini" },
+  ],
+
   aq: [  // Amazon Q
     { id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5" },
     { id: "claude-haiku-4.5", name: "Claude Haiku 4.5" },
     { id: "claude-opus-4.5", name: "Claude Opus 4.5" },
     { id: "claude-sonnet-4", name: "Claude Sonnet 4" },
+  ],
+
+  sw: [  // Sweep
   ],
 
   cl: [  // Cline
@@ -473,6 +481,8 @@ const OAUTH_ALIASES = {
   amazonq: "aq",
   vertex: "vertex",
   "vertex-partner": "vertex-partner",
+  assistantui: "aui",
+  sweep: "sw",
 };
 
 // Derived from PROVIDERS — no need to maintain manually
