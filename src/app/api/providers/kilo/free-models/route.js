@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { setModelAlias } from "@/models";
 
 const KILO_MODELS_URL = "https://api.kilo.ai/api/gateway/models";
 
@@ -39,6 +40,15 @@ export async function GET() {
 
     cachedModels = freeModels;
     cacheTimestamp = now;
+
+    // Auto-register free models as aliases
+    for (const model of freeModels) {
+      try {
+        await setModelAlias(model.id, `kc/${model.id}`);
+      } catch (e) {
+        console.log("Failed to register alias for", model.id);
+      }
+    }
 
     return NextResponse.json({ models: freeModels, cached: false });
   } catch (error) {
