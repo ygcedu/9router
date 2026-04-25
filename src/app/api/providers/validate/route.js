@@ -204,6 +204,23 @@ export async function POST(request) {
           break;
         }
 
+        case "sweep": {
+          // Sweep uses Bearer token auth
+          const res = await fetch("https://backend.app.sweep.dev/backend/sweep-jetbrains-allowed-models-v2", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              debug_info: "Node.js/sweep-cli 1.0.0",
+              device_id: "00000000-0000-0000-0000-000000000000",
+            }),
+          });
+          isValid = res.ok;
+          break;
+        }
+
         case "vertex": {
           // Raw key: probe global endpoint (always 404 for unknown model, never 401)
           // SA JSON: attempt token mint via JWT assertion
